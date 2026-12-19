@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ポイズン・ディナー（1人用ロシアンルーレット）</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", sans-serif;
+      background: #141110;
+      color: #f4efe6;
+      display: flex;
+      justify-content: center;
+      padding: 24px;
+    }
+    .app {
+      width: 100%;
+      max-width: 640px;
+      background: #201a18;
+      border: 1px solid #4a3a33;
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    }
+    h1 { margin: 0 0 8px; font-size: 1.4rem; }
+    .sub { color: #cbbba9; font-size: 0.9rem; margin-bottom: 18px; }
+    .status {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: #2b2320;
+      border: 1px solid #4b3d37;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .meter {
+      height: 10px;
+      background: #151110;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .meter > div {
+      height: 100%;
+      background: #c93b3b;
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+    .plates {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 18px 0;
+    }
+    button.plate {
+      background: #352a26;
+      color: #fff6ea;
+      border: 1px solid #6b5449;
+      border-radius: 12px;
+      padding: 18px 10px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: transform 0.12s, background 0.15s;
+    }
+    button.plate:hover:not(:disabled) {
+      transform: translateY(-2px);
+      background: #483832;
+    }
+    button.plate:disabled { opacity: 0.5; cursor: not-allowed; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    button.sub-btn {
+      background: #2d3a36;
+      color: #e6f4ef;
+      border: 1px solid #4f6b62;
+      border-radius: 8px;
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+    button.sub-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .log {
+      background: #151110;
+      border: 1px solid #382d29;
+      border-radius: 10px;
+      padding: 12px;
+      min-height: 110px;
+      max-height: 180px;
+      overflow-y: auto;
+      font-size: 0.92rem;
+      line-height: 1.55;
+    }
+    .restart {
+      margin-top: 14px;
+      background: #8c3b2b;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      cursor: pointer;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>ポイズン・ディナー</h1>
+    <div class="sub">3皿のうち1皿が毒。先に毒上限（3）に達した方が負け。</div>
+
+    <div class="status">
+      <div class="card">
+        <div>あなた：<strong id="pPoison">0</strong> / 3</div>
+        <div class="meter"><div id="pBar"></div></div>
+      </div>
+      <div class="card">
+        <div>相手（支配人）：<strong id="ePoison">0</strong> / 3</div>
+        <div class="meter"><div id="eBar"></div></div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="sub-btn" id="sniffBtn">匂いを嗅ぐ（1回だけ：1皿を安全判定）</button>
+      <span id="turnLabel" style="align-self:center;color:#e5cfa9;">あなたの番です</span>
+    </div>
+
+    <div class="plates" id="plates"></div>
+    <div class="log" id="log"></div>
+    <button class="restart" id="restartBtn">もう一度遊ぶ</button>
+  </div>
+
+  <script>
+    const MAX_POISON = 3;
+    const DISH_NAMES = ["コンソメ", "トリュフ", "ワイン"];
+    let state;
+
+    function logMsg(text) {
+      const el = document.getElementById("log");
+      const p = document.createElement("div");
+      p.textContent = text;
+      el.prepend(p);
+    }
+
+    function initGame() {
+      state = {
+        pPoison: 0,
+        ePoison: 0,
+        turn: "player",
+        sniffUsed: false,
+        gameOver: false,
+        poisonIndex: 0
+      };
+      document.getElementById("log").innerHTML = "";
+      document.getElementById("restartBtn").style.display = "none";
+      logMsg("ディナーが始まりました。皿を1つ選んでください。");
+      startRound();
+    }
+
+    function startRound() {
+      state.poisonIndex = Math.floor(Math.random() * 3);
+      renderPlates();
+      updateUI();
+    }
+
+    function renderPlates() {
+      const container = document.getElementById("plates");
+      container.innerHTML = "";
+      DISH_NAMES.forEach((name, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "plate";
+        btn.textContent = `皿${idx + 1}\n(${name})`;
+        btn.disabled = state.gameOver || state.turn !== "player";
+        btn.onclick = () => handleChoice("player", idx);
+        container.appendChild(btn);
+      });
+    }
+
+    function updateUI() {
+      document.getElementById("pPoison").textContent = state.pPoison;
+      document.getElementById("ePoison").textContent = state.ePoison;
+      document.getElementById("pBar").style.width = `${(state.pPoison / MAX_POISON) * 100}%`;
+      document.getElementById("eBar").style.width = `${(state.ePoison / MAX_POISON) * 100}%`;
+      document.getElementById("sniffBtn").disabled = state.gameOver || state.turn !== "player" || state.sniffUsed;
+      document.getElementById("turnLabel").textContent =
+        state.gameOver ? "決着！" : (state.turn === "player" ? "あなたの番です" : "相手が選んでいます…");
+    }
+
+    function handleChoice(actor, idx) {
+      const isPoison = idx === state.poisonIndex;
+      const actorName = actor === "player" ? "あなた" : "支配人";
+
+      if (isPoison) {
+        if (actor === "player") state.pPoison++;
+        else state.ePoison++;
+        logMsg(`☠️ ${actorName}は皿${idx + 1}を選び、毒を摂取！（毒+1）`);
+      } else {
+        logMsg(`🍽️ ${actorName}は皿${idx + 1}を選びましたが、無事でした。`);
+      }
+
+      updateUI();
+      if (checkGameOver()) return;
+
+      if (actor === "player") {
+        state.turn = "enemy";
+        renderPlates();
+        updateUI();
+        setTimeout(() => {
+          const enemyIdx = Math.floor(Math.random() * 3);
+          handleChoice("enemy", enemyIdx);
+        }, 700);
+      } else {
+        state.turn = "player";
+        startRound();
+      }
+    }
+
+    function checkGameOver() {
+      if (state.pPoison >= MAX_POISON || state.ePoison >= MAX_POISON) {
+        state.gameOver = true;
+        renderPlates();
+        updateUI();
+        if (state.pPoison >= MAX_POISON && state.ePoison >= MAX_POISON) {
+          logMsg("引き分け！二人とも毒の限界に達しました。");
+        } else if (state.pPoison >= MAX_POISON) {
+          logMsg("敗北…あなたは毒の限界に達して倒れました。");
+        } else {
+          logMsg("勝利！支配人が先に毒の限界に達しました。");
+        }
+        document.getElementById("restartBtn").style.display = "inline-block";
+        return true;
+      }
+      return false;
+    }
+
+    document.getElementById("sniffBtn").onclick = () => {
+      state.sniffUsed = true;
+      const safeCandidates = [0, 1, 2].filter(i => i !== state.poisonIndex);
+      const safeIdx = safeCandidates[Math.floor(Math.random() * safeCandidates.length)];
+      logMsg(`👃 匂いを嗅いだ結果、皿${safeIdx + 1}は安全そうです。`);
+      const btns = document.querySelectorAll("button.plate");
+      if (btns[safeIdx]) btns[safeIdx].style.borderColor = "#69b578";
+      updateUI();
+    };
+
+    document.getElementById("restartBtn").onclick = initGame;
+    initGame();
+  </script>
+</body>
+</html>
